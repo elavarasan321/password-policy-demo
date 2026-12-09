@@ -1,0 +1,1269 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Password policy prototype</title>
+    <meta
+      name="description"
+      content="Interactive prototype of a per-organisation password policy: an admin tab to edit each organisation's rules, and a set-password screen whose checklist, regex and API response follow them live."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap"
+    />
+    <style>
+      * {
+        box-sizing: border-box;
+        min-width: 0;
+      }
+      body {
+        margin: 0;
+        background: #111827;
+        color: #e6ecf5;
+        font:
+          15px/1.5 Inter,
+          system-ui,
+          sans-serif;
+      }
+      .wrap {
+        max-width: 1680px;
+        margin: 0 auto;
+        padding: 32px max(4vw, 16px);
+        display: flex;
+        flex-direction: column;
+        gap: 24px;
+      }
+      .top {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 16px 32px;
+        align-items: flex-end;
+        justify-content: space-between;
+      }
+      h1 {
+        margin: 0;
+        font-size: clamp(26px, 3.4vw, 34px);
+        line-height: 1.1;
+        letter-spacing: -0.02em;
+        font-weight: 700;
+        max-width: 820px;
+        text-wrap: balance;
+      }
+      .lede {
+        margin: 6px 0 0;
+        color: #a7b4c8;
+        max-width: 820px;
+      }
+      .seg {
+        display: flex;
+        gap: 4px;
+        background: #0b1220;
+        border: 1px solid #23304a;
+        border-radius: 10px;
+        padding: 4px;
+      }
+      .seg button {
+        flex: 1;
+        font: inherit;
+        font-size: 14px;
+        font-weight: 600;
+        color: #c9d3e1;
+        background: transparent;
+        border: 0;
+        border-radius: 7px;
+        padding: 0 16px;
+        min-height: 40px;
+        cursor: pointer;
+      }
+      .seg button[aria-pressed="true"] {
+        color: #08261a;
+        background: #4cc38a;
+      }
+      .cols {
+        display: grid;
+        grid-template-columns: 260px minmax(400px, 480px) minmax(0, 1fr);
+        gap: 24px;
+        align-items: start;
+      }
+      .orgs {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+      .lbl {
+        font-size: 13px;
+        font-weight: 600;
+        color: #a7b4c8;
+      }
+      .org {
+        text-align: left;
+        cursor: pointer;
+        font: inherit;
+        color: #e6ecf5;
+        background: #1c2638;
+        border: 1px solid #2c3a52;
+        border-radius: 10px;
+        padding: 12px 14px;
+        display: flex;
+        flex-direction: column;
+        gap: 2px;
+        min-height: 44px;
+      }
+      .org[aria-pressed="true"] {
+        background: #1f3a33;
+        border-color: #4cc38a;
+      }
+      .org b {
+        font-weight: 600;
+      }
+      .org span {
+        font-size: 13px;
+        color: #a7b4c8;
+        line-height: 1.4;
+      }
+      .org span.edited {
+        color: #fcd34d;
+      }
+      .card {
+        background: #1c2638;
+        border: 1px solid #2c3a52;
+        border-radius: 12px;
+        padding: 24px;
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      .card h2 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 600;
+      }
+      .card .sub {
+        margin: 4px 0 0;
+        color: #a7b4c8;
+        font-size: 14px;
+      }
+      .field {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+      }
+      label,
+      legend {
+        font-size: 14px;
+        font-weight: 500;
+      }
+      input,
+      textarea {
+        font: inherit;
+        font-size: 16px;
+        color: #e6ecf5;
+        background: #111827;
+        border: 1px solid #3a4a66;
+        border-radius: 8px;
+        padding: 10px 12px;
+        width: 100%;
+      }
+      textarea {
+        resize: vertical;
+      }
+      input[readonly] {
+        color: #a7b4c8;
+        background: #151e2e;
+        border-color: #151e2e;
+      }
+      input.bad {
+        border-color: #ff8a8a;
+      }
+      input.mono {
+        font-family: "JetBrains Mono", ui-monospace, monospace;
+      }
+      input.rxin {
+        font-size: 14px;
+        color: #fcd34d;
+      }
+      input[type="checkbox"] {
+        width: 18px;
+        height: 18px;
+        accent-color: #4cc38a;
+        margin: 0;
+        flex: none;
+      }
+      .row {
+        display: flex;
+        gap: 8px;
+        align-items: center;
+      }
+      .ghost {
+        font: inherit;
+        font-size: 14px;
+        color: #e6ecf5;
+        background: transparent;
+        border: 1px solid #3a4a66;
+        border-radius: 8px;
+        padding: 0 14px;
+        min-height: 44px;
+        cursor: pointer;
+        flex: none;
+      }
+      .sq {
+        width: 44px;
+        padding: 0;
+        font-size: 18px;
+      }
+      .primary {
+        font: inherit;
+        font-weight: 600;
+        font-size: 15px;
+        color: #08261a;
+        background: #4cc38a;
+        border: 0;
+        border-radius: 8px;
+        padding: 0 20px;
+        min-height: 44px;
+        cursor: pointer;
+      }
+      .foot {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+        justify-content: flex-end;
+        align-items: center;
+        border-top: 1px solid #2c3a52;
+        padding-top: 16px;
+      }
+      .foot.split {
+        justify-content: space-between;
+      }
+      input:focus-visible,
+      button:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid #7dd3fc;
+        outline-offset: 2px;
+      }
+      .rules {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding-left: 2px;
+      }
+      .rule {
+        display: flex;
+        gap: 8px;
+        align-items: flex-start;
+        font-size: 13px;
+        line-height: 18px;
+      }
+      .rule svg {
+        flex: none;
+        margin-top: 2px;
+      }
+      .pass {
+        color: #5ccf95;
+      }
+      .fail {
+        color: #ff8a8a;
+      }
+      .idle {
+        color: #a7b4c8;
+      }
+      .summary {
+        font-size: 12px;
+        color: #8b9ab0;
+      }
+      .hint {
+        font-size: 13px;
+        color: #8b9ab0;
+      }
+      .hint.err {
+        color: #ff8a8a;
+      }
+      .note {
+        font-size: 13px;
+        color: #a7b4c8;
+        line-height: 1.45;
+        background: #151e2e;
+        border-radius: 8px;
+        padding: 10px 12px;
+      }
+      .banner {
+        border: 1px solid;
+        border-radius: 8px;
+        padding: 10px 12px;
+        font-size: 14px;
+      }
+      .banner.err {
+        color: #ff8a8a;
+        border-color: #ff8a8a;
+        background: rgba(255, 138, 138, 0.08);
+      }
+      .banner.ok {
+        color: #5ccf95;
+        border-color: #5ccf95;
+        background: rgba(92, 207, 149, 0.08);
+      }
+      fieldset {
+        border: 0;
+        margin: 0;
+        padding: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+      }
+      legend {
+        padding: 0;
+        margin-bottom: 6px;
+      }
+      .check {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        min-height: 36px;
+        font-size: 14px;
+        font-weight: 400;
+        cursor: pointer;
+      }
+      .minlen {
+        width: 88px;
+        text-align: center;
+        padding: 10px 8px;
+      }
+      .side {
+        display: flex;
+        flex-direction: column;
+        gap: 16px;
+      }
+      pre {
+        margin: 0;
+        white-space: pre;
+        overflow-x: auto;
+        font:
+          12px/1.55 "JetBrains Mono",
+          ui-monospace,
+          monospace;
+        background: #0b1220;
+        border: 1px solid #23304a;
+        border-radius: 10px;
+        padding: 14px;
+      }
+      pre.rx {
+        color: #fcd34d;
+      }
+      .small {
+        margin: 0;
+        font-size: 13px;
+        color: #8b9ab0;
+        line-height: 1.5;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      @media (max-width: 1280px) {
+        .cols {
+          grid-template-columns: 240px minmax(0, 1fr);
+        }
+        .side {
+          grid-column: 1/-1;
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 16px 24px;
+        }
+        .side .field:last-of-type,
+        .side .small {
+          grid-column: 1/-1;
+        }
+      }
+      @media (max-width: 760px) {
+        .cols {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .side {
+          grid-template-columns: minmax(0, 1fr);
+        }
+        .orgs #orgList {
+          display: grid !important;
+          grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+        }
+        .top .seg {
+          width: 100%;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header class="top">
+        <div>
+          <h1>
+            Password rules per organisation
+          </h1>
+          <p class="lede">
+            Pick an organisation and try a password. Change its rules in the Admin tab. Sample data only.
+          </p>
+        </div>
+        <div class="seg" role="group" aria-label="View">
+          <button type="button" id="tabUser" aria-pressed="true">
+            Set password
+          </button>
+          <button type="button" id="tabAdmin" aria-pressed="false">
+            Admin
+          </button>
+        </div>
+      </header>
+
+      <div class="cols">
+        <div class="orgs">
+          <div class="lbl">Organisation</div>
+          <div
+            id="orgList"
+            style="display: flex; flex-direction: column; gap: 10px"
+          ></div>
+          <p class="small">
+            For now, support sets each organisation's rules.
+          </p>
+        </div>
+
+        <form class="card" id="userView" novalidate>
+          <div>
+            <h2>Set a new password</h2>
+            <p class="sub">Enter a new password for your account.</p>
+          </div>
+          <div id="banner" class="banner" role="alert" hidden></div>
+          <div class="field">
+            <label for="email">Email address</label>
+            <input id="email" readonly value="ci•••••••••@example.com" />
+          </div>
+          <div class="field">
+            <label for="newpw">New password</label>
+            <div class="row">
+              <input
+                id="newpw"
+                type="password"
+                placeholder="Enter your new password"
+                autocomplete="new-password"
+                aria-describedby="weakErr pwrules pwsummary"
+              />
+              <button
+                type="button"
+                class="ghost"
+                id="toggle"
+                aria-controls="newpw confirmpw"
+              >
+                Show
+              </button>
+            </div>
+            <div id="weakErr" class="rule fail" role="alert" hidden>
+              <svg
+                width="14"
+                height="14"
+                viewBox="0 0 14 14"
+                aria-hidden="true"
+              >
+                <path
+                  d="M3.5 3.5l7 7M10.5 3.5l-7 7"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                /></svg
+              ><span
+                >This password is too easy to guess.</span
+              >
+            </div>
+            <div id="customNote" class="note" hidden></div>
+            <div id="pwrules" class="rules"></div>
+            <div id="pwsummary" class="summary" aria-live="polite"></div>
+          </div>
+          <div class="field">
+            <label for="confirmpw">Confirm new password</label>
+            <input
+              id="confirmpw"
+              type="password"
+              placeholder="Repeat your password"
+              autocomplete="new-password"
+            />
+            <div id="cfText" class="rule idle">Passwords must match</div>
+          </div>
+          <div class="foot">
+            <button type="submit" class="primary">Update password</button>
+          </div>
+        </form>
+
+        <div class="card" id="adminView" hidden>
+          <div>
+            <h2>Password rules</h2>
+            <p class="sub">
+              <span id="adminOrg"></span>. Changes apply straight away.
+            </p>
+          </div>
+          <div
+            class="seg"
+            role="group"
+            aria-label="Policy type"
+            style="background: #111827; border-color: #2c3a52"
+          >
+            <button type="button" id="modePolicy" aria-pressed="true">
+              Rules
+            </button>
+            <button type="button" id="modeCustom" aria-pressed="false">
+              Custom regex
+            </button>
+          </div>
+
+          <div
+            id="policyFields"
+            style="display: flex; flex-direction: column; gap: 18px"
+          >
+            <div class="field">
+              <label for="minlen">Minimum length</label>
+              <div class="row" style="flex-wrap: wrap">
+                <button
+                  type="button"
+                  class="ghost sq"
+                  id="lenDown"
+                  aria-label="Decrease minimum length"
+                >
+                  −
+                </button>
+                <input
+                  id="minlen"
+                  class="minlen"
+                  type="number"
+                  min="4"
+                  max="64"
+                  inputmode="numeric"
+                />
+                <button
+                  type="button"
+                  class="ghost sq"
+                  id="lenUp"
+                  aria-label="Increase minimum length"
+                >
+                  +
+                </button>
+                <span class="hint">characters, 4 to 64</span>
+              </div>
+            </div>
+            <fieldset id="checks">
+              <legend>Must contain</legend>
+              <label class="check"
+                ><input type="checkbox" data-k="letter" /> At least one letter
+                (A-Z)</label
+              >
+              <label class="check"
+                ><input type="checkbox" data-k="upper" /> At least one uppercase
+                letter</label
+              >
+              <label class="check"
+                ><input type="checkbox" data-k="lower" /> At least one lowercase
+                letter</label
+              >
+              <label class="check"
+                ><input type="checkbox" data-k="digit" /> At least one
+                number</label
+              >
+              <label class="check"
+                ><input type="checkbox" data-k="symbol" /> At least one special
+                character</label
+              >
+            </fieldset>
+            <div class="field">
+              <label for="symbols">Allowed symbols</label>
+              <input
+                id="symbols"
+                class="mono"
+                placeholder="Any symbol"
+                spellcheck="false"
+                autocomplete="off"
+              />
+              <div class="hint">
+                Leave empty to allow any symbol.
+              </div>
+            </div>
+          </div>
+
+          <div
+            id="customFields"
+            style="display: flex; flex-direction: column; gap: 18px"
+            hidden
+          >
+            <div class="field">
+              <label for="cregex">Regex (preference 61)</label>
+              <input
+                id="cregex"
+                class="mono rxin"
+                spellcheck="false"
+                autocomplete="off"
+              />
+              <div id="regexNote" class="hint"></div>
+            </div>
+            <div class="field">
+              <label for="cmsg">Message shown to users</label>
+              <textarea id="cmsg" rows="4"></textarea>
+              <div class="hint">
+                Shown instead of the checklist.
+              </div>
+            </div>
+          </div>
+
+          <div class="foot split">
+            <button type="button" class="ghost" id="resetOrg">
+              Reset
+            </button>
+            <button type="button" class="primary" id="tryIt">
+              Try it
+            </button>
+          </div>
+        </div>
+
+        <div class="side">
+          <div class="field">
+            <div class="lbl">Saved rules</div>
+            <pre id="policyJson"></pre>
+          </div>
+          <div class="field">
+            <div class="lbl" id="regexHeading"></div>
+            <pre class="rx" id="regex"></pre>
+            <div id="fullText" style="font-size: 13px"></div>
+          </div>
+          <div class="field">
+            <div class="lbl">
+              API response
+            </div>
+            <pre id="response"></pre>
+          </div>
+          <p class="small">
+            The server always checks the full regex and password strength. Try
+            "Password123!": it meets every rule but is too easy to guess.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      {
+        const SAMPLE = [
+          {
+            id: "default",
+            name: "CWR",
+            note: "Default rules (same as prod)",
+            mode: "policy",
+            p: {
+              minLength: 12,
+              letter: true,
+              upper: false,
+              lower: false,
+              digit: true,
+              symbol: true,
+              allowedSymbols: null,
+            },
+          },
+          {
+            id: "northside",
+            name: "Bititude",
+            note: "14 characters, upper and lower case",
+            mode: "policy",
+            p: {
+              minLength: 14,
+              letter: false,
+              upper: true,
+              lower: true,
+              digit: true,
+              symbol: true,
+              allowedSymbols: null,
+            },
+          },
+          {
+            id: "harbour",
+            name: "Google",
+            note: "8 characters, limited symbols",
+            mode: "policy",
+            p: {
+              minLength: 8,
+              letter: true,
+              upper: false,
+              lower: false,
+              digit: true,
+              symbol: true,
+              allowedSymbols: "@$!%*#?&",
+            },
+          },
+          {
+            id: "ridgeline",
+            name: "Microsoft",
+            note: "Custom regex",
+            mode: "custom",
+            p: {
+              minLength: 10,
+              letter: false,
+              upper: true,
+              lower: false,
+              digit: false,
+              symbol: false,
+              allowedSymbols: null,
+            },
+            regex: "^(?=.*[A-Z])(?!.*(.)\\1\\1)[\\x21-\\x7E]{10,}$",
+            message:
+              "At least 10 characters, one capital letter, and no character three times in a row.",
+          },
+        ];
+        const COMMON = [
+          "password",
+          "passw0rd",
+          "qwerty",
+          "letmein",
+          "welcome",
+          "admin",
+          "iloveyou",
+          "123456",
+          "abc123",
+          "monkey",
+          "dragon",
+        ];
+        const clone = (o) => JSON.parse(JSON.stringify(o));
+
+        const esc = (s) => s.replace(/[\]\\^-]/g, "\\$&");
+        const safe = (src) => {
+          try {
+            return new RegExp(src);
+          } catch (e) {
+            return null;
+          }
+        };
+        const cleanSymbols = (s) =>
+          Array.from(
+            new Set(
+              s
+                .replace(/[A-Za-z0-9\s]/g, "")
+                .replace(/[^\x21-\x7E]/g, "")
+                .split(""),
+            ),
+          ).join("");
+        const charset = (p) =>
+          p.allowedSymbols
+            ? "[A-Za-z\\d" + esc(p.allowedSymbols) + "]"
+            : "[\\x21-\\x7E]";
+        const gen = (p) => {
+          let la = "";
+          if (p.letter) la += "(?=.*[A-Za-z])";
+          if (p.upper) la += "(?=.*[A-Z])";
+          if (p.lower) la += "(?=.*[a-z])";
+          if (p.digit) la += "(?=.*\\d)";
+          if (p.symbol)
+            la += p.allowedSymbols
+              ? "(?=.*[" + esc(p.allowedSymbols) + "])"
+              : "(?=.*[^A-Za-z\\d\\s])";
+          return "^" + la + charset(p) + "{" + p.minLength + ",}$";
+        };
+        const rulesFor = (p) => {
+          const r = [
+            {
+              id: "minLength",
+              min: p.minLength,
+              label: "At least " + p.minLength + " characters",
+              test: (s) => s.length >= p.minLength,
+            },
+          ];
+          const add = (id, label, pattern, hidden) =>
+            r.push({
+              id,
+              label,
+              pattern,
+              hidden: !!hidden,
+              test: (s) => new RegExp(pattern).test(s),
+            });
+          if (p.letter) add("letter", "At least one letter (A-Z)", "[A-Za-z]");
+          if (p.upper)
+            add("upper", "At least one uppercase letter (A-Z)", "[A-Z]");
+          if (p.lower)
+            add("lower", "At least one lowercase letter (a-z)", "[a-z]");
+          if (p.digit) add("digit", "At least one number", "\\d");
+          if (p.symbol) {
+            if (p.allowedSymbols)
+              add(
+                "symbol",
+                "At least one of: " +
+                  p.allowedSymbols.split("").join(" "),
+                "[" + esc(p.allowedSymbols) + "]",
+              );
+            else
+              add(
+                "symbol",
+                "At least one special character (e.g. !?<>@#$%)",
+                "[^A-Za-z\\d\\s]",
+              );
+          }
+          add(
+            "charset",
+            "Spaces aren’t allowed",
+            "^" + charset(p) + "*$",
+            true,
+          );
+          r[r.length - 1].otherLabel = p.allowedSymbols
+            ? "Only letters, numbers and " +
+              p.allowedSymbols.split("").join(" ")
+            : "No accents or emoji";
+          return r;
+        };
+        const guessable = (pw) => {
+          const l = pw.toLowerCase();
+          return COMMON.some((w) => l.includes(w)) || /(.)\1{3}/.test(pw);
+        };
+
+        const ICON = {
+          pass: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 7.5l3 3 6-7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+          fail: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+          idle: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="2" fill="currentColor"/></svg>',
+        };
+        const html = (s) =>
+          String(s).replace(
+            /[&<>"']/g,
+            (c) =>
+              ({
+                "&": "&amp;",
+                "<": "&lt;",
+                ">": "&gt;",
+                '"': "&quot;",
+                "'": "&#39;",
+              })[c],
+          );
+
+        const $ = (id) => document.getElementById(id);
+        const el = {
+          tabUser: $("tabUser"),
+          tabAdmin: $("tabAdmin"),
+          userView: $("userView"),
+          adminView: $("adminView"),
+          orgList: $("orgList"),
+          banner: $("banner"),
+          pw: $("newpw"),
+          cf: $("confirmpw"),
+          toggle: $("toggle"),
+          weakErr: $("weakErr"),
+          customNote: $("customNote"),
+          rules: $("pwrules"),
+          summary: $("pwsummary"),
+          cfText: $("cfText"),
+          adminOrg: $("adminOrg"),
+          modePolicy: $("modePolicy"),
+          modeCustom: $("modeCustom"),
+          policyFields: $("policyFields"),
+          customFields: $("customFields"),
+          minlen: $("minlen"),
+          lenDown: $("lenDown"),
+          lenUp: $("lenUp"),
+          checks: $("checks"),
+          symbols: $("symbols"),
+          cregex: $("cregex"),
+          regexNote: $("regexNote"),
+          cmsg: $("cmsg"),
+          resetOrg: $("resetOrg"),
+          tryIt: $("tryIt"),
+          policyJson: $("policyJson"),
+          regexHeading: $("regexHeading"),
+          regex: $("regex"),
+          fullText: $("fullText"),
+          response: $("response"),
+        };
+
+        const FRESH = {
+          pwT: false,
+          cfFail: false,
+          submitted: false,
+          result: null,
+          weak: false,
+        };
+        const state = Object.assign(
+          {
+            tab: "user",
+            org: "default",
+            show: false,
+            orgs: clone(SAMPLE),
+            edited: {},
+          },
+          FRESH,
+        );
+        const current = () => state.orgs.find((o) => o.id === state.org);
+
+        function calc() {
+          const org = current();
+          const pw = el.pw.value;
+          const custom = org.mode === "custom";
+          const regex = custom ? org.regex : gen(org.p);
+          const rx = safe(regex);
+          const rules = custom ? [] : rulesFor(org.p);
+          const fullOk =
+            !!rx && pw.length > 0 && pw.length <= 250 && rx.test(pw);
+          const ev = rules.map((r) => {
+            const ok = r.test(pw);
+            const failing =
+              !ok && (r.hidden ? pw.length > 0 : state.pwT || state.submitted);
+            const label =
+              r.hidden && !ok && !/\s/.test(pw) ? r.otherLabel : r.label;
+            return Object.assign({}, r, {
+              label,
+              ok,
+              st: ok ? "pass" : failing ? "fail" : "idle",
+            });
+          });
+          const allOk = custom
+            ? fullOk
+            : pw.length > 0 && ev.every((r) => r.ok);
+          return {
+            org,
+            pw,
+            cf: el.cf.value,
+            custom,
+            regex,
+            rx,
+            rules,
+            ev,
+            fullOk,
+            allOk,
+          };
+        }
+
+        function update(fn) {
+          const o = current();
+          fn(o);
+          o.p.minLength = Math.min(64, Math.max(4, o.p.minLength));
+          state.edited[o.id] = true;
+          Object.assign(state, { submitted: false, result: null, weak: false });
+          render();
+        }
+
+        function renderOrgs() {
+          el.orgList.innerHTML = state.orgs
+            .map((o) => {
+              const ed = !!state.edited[o.id];
+              return (
+                '<button type="button" class="org" data-id="' +
+                o.id +
+                '" aria-pressed="' +
+                (o.id === state.org) +
+                '"><b>' +
+                html(o.name) +
+                "</b><span" +
+                (ed ? ' class="edited"' : "") +
+                ">" +
+                html(ed ? "Edited" : o.note) +
+                "</span></button>"
+              );
+            })
+            .join("");
+        }
+
+        function setVal(input, v) {
+          if (document.activeElement !== input && input.value !== String(v))
+            input.value = v;
+        }
+
+        function renderAdmin(c) {
+          const o = c.org;
+          el.adminOrg.textContent = o.name;
+          el.modePolicy.setAttribute("aria-pressed", !c.custom);
+          el.modeCustom.setAttribute("aria-pressed", c.custom);
+          el.policyFields.hidden = c.custom;
+          el.customFields.hidden = !c.custom;
+          setVal(el.minlen, o.p.minLength);
+          el.checks.querySelectorAll("input[data-k]").forEach((cb) => {
+            cb.checked = !!o.p[cb.dataset.k];
+          });
+          setVal(el.symbols, o.p.allowedSymbols || "");
+          setVal(el.cregex, o.regex || "");
+          setVal(el.cmsg, o.message || "");
+          const rxOk = !!safe(o.regex || "");
+          el.cregex.classList.toggle("bad", c.custom && !rxOk);
+          el.regexNote.className = "hint" + (rxOk ? "" : " err");
+          el.regexNote.textContent = rxOk
+            ? "Valid regex."
+            : "Invalid regex.";
+        }
+
+        function render() {
+          const c = calc();
+          const isAdmin = state.tab === "admin";
+          el.tabUser.setAttribute("aria-pressed", !isAdmin);
+          el.tabAdmin.setAttribute("aria-pressed", isAdmin);
+          el.userView.hidden = isAdmin;
+          el.adminView.hidden = !isAdmin;
+          renderOrgs();
+          renderAdmin(c);
+
+          const shown = c.ev.filter((r) => !r.hidden || r.st === "fail");
+          const unmet = shown.filter((r) => !r.ok).length;
+          el.rules.innerHTML = shown
+            .map(
+              (r) =>
+                '<div class="rule ' +
+                r.st +
+                '">' +
+                ICON[r.st] +
+                "<span>" +
+                html(r.label) +
+                "</span></div>",
+            )
+            .join("");
+          el.summary.textContent = c.custom
+            ? "Checked when you submit."
+            : unmet
+              ? unmet + " of " + shown.length + " password requirements not met"
+              : "All password requirements met";
+          el.customNote.hidden = !c.custom;
+          el.customNote.textContent = c.custom ? c.org.message : "";
+          el.weakErr.hidden = !state.weak;
+
+          let cfSt = "idle";
+          if (c.cf && c.cf === c.pw && c.allOk) cfSt = "pass";
+          else if (state.cfFail && c.cf !== c.pw) cfSt = "fail";
+          el.cfText.className = "rule " + cfSt;
+          el.cfText.textContent =
+            cfSt === "pass"
+              ? "Passwords match"
+              : cfSt === "fail"
+                ? "Passwords don’t match"
+                : "Passwords must match";
+
+          const pwBad =
+            state.weak ||
+            ((state.pwT || state.submitted) &&
+              !c.allOk &&
+              (!c.custom || state.submitted));
+          el.pw.classList.toggle("bad", pwBad);
+          el.pw.setAttribute("aria-invalid", pwBad);
+          el.cf.classList.toggle("bad", cfSt === "fail");
+          el.cf.setAttribute("aria-invalid", cfSt === "fail");
+
+          el.banner.hidden = !state.result;
+          if (state.result) {
+            el.banner.className = "banner " + (state.result.ok ? "ok" : "err");
+            el.banner.textContent = state.result.text;
+          }
+
+          el.policyJson.textContent = c.custom
+            ? JSON.stringify(
+                {
+                  mode: "custom",
+                  preference61: c.org.regex,
+                  message: c.org.message,
+                },
+                null,
+                2,
+              )
+            : JSON.stringify(
+                Object.assign({ mode: "policy" }, c.org.p),
+                null,
+                2,
+              );
+          el.regexHeading.textContent = c.custom
+            ? "Regex (preference 61)"
+            : "Generated regex";
+          el.regex.textContent = c.regex;
+          el.fullText.textContent = !c.rx
+            ? "Invalid regex"
+            : !c.pw
+              ? "Type a password to test it"
+              : c.fullOk
+                ? "Matches"
+                : "Doesn't match";
+          el.fullText.style.color = !c.rx
+            ? "#ff8a8a"
+            : !c.pw
+              ? "#8b9ab0"
+              : c.fullOk
+                ? "#5ccf95"
+                : "#ff8a8a";
+          el.response.textContent = c.custom
+            ? '{\n  "mode": "custom",\n  "rules": [],\n  "fullPattern": ' +
+              JSON.stringify(c.regex) +
+              ',\n  "message": ' +
+              JSON.stringify(c.org.message) +
+              "\n}"
+            : '{\n  "mode": "policy",\n  "rules": [\n' +
+              c.rules
+                .map(
+                  (r) =>
+                    "    " +
+                    JSON.stringify(
+                      r.min
+                        ? { id: r.id, min: r.min, label: r.label }
+                        : Object.assign(
+                            { id: r.id, pattern: r.pattern, label: r.label },
+                            r.hidden
+                              ? {
+                                  otherLabel: r.otherLabel,
+                                  showOnlyWhenFailing: true,
+                                }
+                              : {},
+                          ),
+                    ),
+                )
+                .join(",\n") +
+              '\n  ],\n  "fullPattern": ' +
+              JSON.stringify(c.regex) +
+              "\n}";
+        }
+
+        function clearPasswords() {
+          el.pw.value = "";
+          el.cf.value = "";
+          Object.assign(state, FRESH);
+        }
+
+        el.tabUser.addEventListener("click", () => {
+          state.tab = "user";
+          render();
+        });
+        el.tabAdmin.addEventListener("click", () => {
+          state.tab = "admin";
+          render();
+        });
+        el.tryIt.addEventListener("click", () => {
+          state.tab = "user";
+          render();
+          el.pw.focus();
+        });
+
+        el.orgList.addEventListener("click", (e) => {
+          const b = e.target.closest(".org");
+          if (!b) return;
+          state.org = b.dataset.id;
+          clearPasswords();
+          render();
+        });
+
+        el.pw.addEventListener("input", () => {
+          Object.assign(state, { cfFail: false, result: null, weak: false });
+          render();
+        });
+        el.pw.addEventListener("blur", () => {
+          state.pwT = true;
+          render();
+        });
+        el.cf.addEventListener("input", () => {
+          state.result = null;
+          state.cfFail = state.cfFail && el.cf.value !== el.pw.value;
+          render();
+        });
+        el.cf.addEventListener("blur", () => {
+          state.cfFail = !!el.cf.value && el.cf.value !== el.pw.value;
+          render();
+        });
+        el.toggle.addEventListener("click", () => {
+          state.show = !state.show;
+          el.pw.type = el.cf.type = state.show ? "text" : "password";
+          el.toggle.textContent = state.show ? "Hide" : "Show";
+        });
+        el.userView.addEventListener("submit", (e) => {
+          e.preventDefault();
+          const c = calc();
+          let result = null;
+          let weak = false;
+          if (!c.fullOk || c.cf !== c.pw) {
+            result = {
+              ok: false,
+              text:
+                c.custom && c.pw && !c.fullOk
+                  ? c.org.message
+                  : "Fix the highlighted fields to update your password.",
+            };
+          } else if (guessable(c.pw)) {
+            weak = true;
+          } else {
+            result = {
+              ok: true,
+              text: "Password updated.",
+            };
+          }
+          Object.assign(state, {
+            submitted: true,
+            pwT: true,
+            cfFail: c.cf !== c.pw,
+            result,
+            weak,
+          });
+          render();
+          if (weak) el.pw.focus();
+          else if (!result.ok)
+            (c.fullOk && c.cf !== c.pw ? el.cf : el.pw).focus();
+        });
+
+        el.modePolicy.addEventListener("click", () =>
+          update((o) => {
+            o.mode = "policy";
+          }),
+        );
+        el.modeCustom.addEventListener("click", () =>
+          update((o) => {
+            if (!o.regex) o.regex = gen(o.p);
+            if (!o.message)
+              o.message =
+                "Must follow your organisation’s password rules.";
+            o.mode = "custom";
+          }),
+        );
+        el.minlen.addEventListener("input", () => {
+          const v = el.minlen.value;
+          const n = parseInt(v, 10);
+          if (n >= 4 && n <= 64 && String(n) === v)
+            update((o) => {
+              o.p.minLength = n;
+            });
+        });
+        el.minlen.addEventListener("blur", () => {
+          el.minlen.value = current().p.minLength;
+        });
+        el.lenDown.addEventListener("click", () =>
+          update((o) => {
+            o.p.minLength -= 1;
+          }),
+        );
+        el.lenUp.addEventListener("click", () =>
+          update((o) => {
+            o.p.minLength += 1;
+          }),
+        );
+        el.checks.addEventListener("change", (e) => {
+          const k = e.target.dataset.k;
+          if (k)
+            update((o) => {
+              o.p[k] = e.target.checked;
+            });
+        });
+        el.symbols.addEventListener("input", () => {
+          const v = cleanSymbols(el.symbols.value);
+          if (v !== el.symbols.value) el.symbols.value = v;
+          update((o) => {
+            o.p.allowedSymbols = v || null;
+          });
+        });
+        el.cregex.addEventListener("input", () =>
+          update((o) => {
+            o.regex = el.cregex.value;
+          }),
+        );
+        el.cmsg.addEventListener("input", () =>
+          update((o) => {
+            o.message = el.cmsg.value;
+          }),
+        );
+        el.resetOrg.addEventListener("click", () => {
+          const i = state.orgs.findIndex((o) => o.id === state.org);
+          state.orgs[i] = clone(SAMPLE.find((x) => x.id === state.org));
+          delete state.edited[state.org];
+          clearPasswords();
+          el.minlen.value = "";
+          el.symbols.value = "";
+          el.cregex.value = "";
+          el.cmsg.value = "";
+          render();
+        });
+
+        render();
+      }
+    </script>
+  </body>
+</html>
