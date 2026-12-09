@@ -358,6 +358,14 @@
         color: #8b9ab0;
         line-height: 1.5;
       }
+      .note.pass {
+        color: #5ccf95;
+        background: rgba(92, 207, 149, 0.08);
+      }
+      .note.fail {
+        color: #ff8a8a;
+        background: rgba(255, 138, 138, 0.08);
+      }
       [hidden] {
         display: none !important;
       }
@@ -601,7 +609,7 @@
               <div id="regexNote" class="hint"></div>
             </div>
             <div class="field">
-              <label for="cmsg">Message shown to users</label>
+              <label for="cmsg">Message shown to users (cp_display_message)</label>
               <textarea id="cmsg" rows="4"></textarea>
               <div class="hint">
                 Shown instead of the checklist.
@@ -636,8 +644,9 @@
             <pre id="response"></pre>
           </div>
           <p class="small">
-            The server always checks the full regex and password strength. Try
-            "Password123!": it meets every rule but is too easy to guess.
+            The server always checks the full regex and password strength, and
+            its message is shown if it rejects a password. Try "Password123!":
+            it meets every rule but is too easy to guess.
           </p>
         </div>
       </div>
@@ -1008,12 +1017,25 @@
             )
             .join("");
           el.summary.textContent = c.custom
-            ? "Checked when you submit."
+            ? !c.pw
+              ? "Checked as you type."
+              : c.fullOk
+                ? "Meets your organisation’s password rules"
+                : "Doesn’t meet your organisation’s password rules yet"
             : unmet
               ? unmet + " of " + shown.length + " password requirements not met"
               : "All password requirements met";
           el.customNote.hidden = !c.custom;
           el.customNote.textContent = c.custom ? c.org.message : "";
+          el.customNote.className =
+            "note" +
+            (c.custom && c.pw
+              ? c.fullOk
+                ? " pass"
+                : state.pwT || state.submitted
+                  ? " fail"
+                  : ""
+              : "");
           el.weakErr.hidden = !state.weak;
 
           let cfSt = "idle";
@@ -1029,9 +1051,7 @@
 
           const pwBad =
             state.weak ||
-            ((state.pwT || state.submitted) &&
-              !c.allOk &&
-              (!c.custom || state.submitted));
+            ((state.pwT || state.submitted) && !c.allOk);
           el.pw.classList.toggle("bad", pwBad);
           el.pw.setAttribute("aria-invalid", pwBad);
           el.cf.classList.toggle("bad", cfSt === "fail");
@@ -1048,7 +1068,7 @@
                 {
                   mode: "custom",
                   preference61: c.org.regex,
-                  message: c.org.message,
+                  cp_display_message: c.org.message,
                 },
                 null,
                 2,
